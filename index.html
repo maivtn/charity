@@ -1,0 +1,1046 @@
+import React, { useState, useMemo } from 'react';
+import { 
+  ChevronLeft, ChevronDown, Package, Gift, ShoppingBasket, HeartHandshake, 
+  Activity, Heart, Flame, GraduationCap, Check, Minus, Plus, 
+  ShieldCheck, Eye, Inbox, QrCode, BadgeCheck, ArrowLeft
+} from 'lucide-react';
+
+// --- MOCK DATA ---
+const purposes = [
+  { id: 'food', icon: ShoppingBasket, label: 'Food Support' },
+  { id: 'children', icon: HeartHandshake, label: 'Children Education' },
+  { id: 'healthcare', icon: Activity, label: 'Healthcare & Medicine' },
+  { id: 'elderly', icon: Heart, label: 'Elderly Care' },
+  { id: 'disaster', icon: Flame, label: 'Disaster Relief' },
+  { id: 'scholarship', icon: GraduationCap, label: 'Scholarship Programs' },
+];
+
+const paymentMethods = [
+  { id: 'USDV', available: '79,000.00', image: 'https://raw.githubusercontent.com/vlink-group/VlinkPay/refs/heads/main/icon/assets/new-icon/USDV.png' },
+  { id: 'USDT', available: '79,000.00', image: 'https://raw.githubusercontent.com/vlink-group/VlinkPay/refs/heads/main/icon/assets/new-icon/USDT.png' },
+  { id: 'USD', available: '79,000.00', image: 'https://raw.githubusercontent.com/vlink-group/VlinkPay/refs/heads/main/icon/assets/new-icon/Usd.png' },
+  { id: 'BTC', available: '100,000.25', image: 'https://s2.coinmarketcap.com/static/img/coins/64x64/1.png' },
+  { id: 'VND', available: '50,000,000', image: 'https://raw.githubusercontent.com/vlink-group/VlinkPay/refs/heads/main/icon/assets/new-icon/Dong.png' },
+];
+
+const mockBatches = [
+  { id: 'CH-2025-02', purpose: 'Children Education', amount: 5000, currency: 'USD', date: 'Oct 15, 2025', status: 'In Distribution', distributed: 3000 },
+  { id: 'CH-2025-01', purpose: 'Scholarship Programs', amount: 5000, currency: 'USD', date: 'Oct 15, 2025', status: 'Distributed', distributed: 5000 },
+  { id: 'CH-2025-03', purpose: 'Children Education', amount: 50000000, currency: 'VND', date: 'Oct 15, 2025', status: 'Completed', distributed: 50000000 }
+];
+
+const mockDistributions = {
+  'CH-2025-02': [
+    { id: 'D-03', batchId: 'CH-2025-02', recipient: 'Con Dao Primary School', address: 'Con Dao, BRVT', amount: 3000, currency: 'USD', date: 'Oct 20, 2025 08:30', status: 'Distributed', hasProof: true }
+  ],
+  'CH-2025-01': [
+    { id: 'D-01', batchId: 'CH-2025-01', recipient: 'Hoi Khuyen Hoc Xa Thanh My...', address: 'Thanh My Tay, An Giang', amount: 3000, currency: 'USD', date: 'Oct 30, 2025 09:00', status: 'Distributed', hasProof: true },
+    { id: 'D-02', batchId: 'CH-2025-01', recipient: 'Scholarship Support Batch', address: 'VNUHCM', amount: 2000, currency: 'USD', date: 'Oct 18, 2025 14:00', status: 'Distributed', hasProof: true }
+  ],
+  'CH-2025-03': [
+    { id: 'D-04', batchId: 'CH-2025-03', recipient: 'Mai Am Tinh Thuong', address: 'District 4, HCMC', amount: 50000000, currency: 'VND', date: 'Oct 25, 2025 10:00', status: 'Distributed', hasProof: false }
+  ]
+};
+
+const mockGiftCards = [
+  { id: 'GC-01', maskedNumber: '7624 **** **** 7563', value: 50, currency: 'USD', createdDate: 'Oct 15, 2025', status: 'Available' },
+  { id: 'GC-02', maskedNumber: '7624 **** **** 7564', value: 50, currency: 'USD', createdDate: 'Oct 15, 2025', status: 'Available' },
+  { id: 'GC-03', maskedNumber: '7624 **** **** 7562', value: 5000000, currency: 'VND', createdDate: 'Oct 15, 2025', status: 'Gifted', recipientName: 'Nguyen A', recipientEmail: 'nguyen_a@example.com' },
+  { id: 'GC-04', maskedNumber: '7624 **** **** 7561', value: 50, currency: 'USD', createdDate: 'Oct 15, 2025', status: 'Redeemed', redeemerName: 'Nguyen A', redeemerId: '1234 **** **** 6789', redeemerAddress: '568 National Highway 91, Thot Not, Can Tho', redeemedDate: 'Oct 30, 2025 09:00', redeemedAmount: 50, merchant: 'Phuong Nam Bookstore', location: 'Can Tho', hasProof: true }
+];
+
+// --- HELPER FUNCTIONS ---
+const formatNumber = (val) => {
+  if (!val) return '';
+  const parts = val.toString().replace(/,/g, '').split('.');
+  parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return parts.join('.');
+};
+
+const getNumericValue = (val) => Number(val.toString().replace(/,/g, ''));
+
+// --- COMPONENTS ---
+export default function App() {
+  const [viewMode, setViewMode] = useState('buy'); 
+  const [activeTab, setActiveTab] = useState('all'); 
+  
+  const [isSuccess, setIsSuccess] = useState(false);
+  
+  // Selection States
+  const [selectedBatch, setSelectedBatch] = useState(null);
+  const [selectedDist, setSelectedDist] = useState(null);
+  const [selectedCard, setSelectedCard] = useState(null);
+  
+  // Sub-tabs & Filters
+  const [batchTab, setBatchTab] = useState('overview');
+  const [cardSubTab, setCardSubTab] = useState('egift');
+  const [filterStatus, setFilterStatus] = useState('ALL');
+  const [cardFilterStatus, setCardFilterStatus] = useState('ALL');
+  const [historyFilter, setHistoryFilter] = useState('ALL');
+
+  // Form State
+  const [state, setState] = useState({
+    flowType: 'voucher',
+    purpose: 'food',
+    amount: '',
+    currency: 'USD',
+    paymentMethod: 'USDV',
+    cardValue: '',
+    quantity: 1,
+    sendDirectly: false,
+    recipientName: '',
+    recipientEmail: '',
+  });
+
+  const updateState = (updates) => setState(prev => ({ ...prev, ...updates }));
+
+  // Computed Values
+  const numericAmount = useMemo(() => getNumericValue(state.amount), [state.amount]);
+  const numericCardValue = useMemo(() => getNumericValue(state.cardValue), [state.cardValue]);
+  const platformFee = state.flowType === 'voucher' ? numericAmount * 0.015 : 0;
+  const voucherTotal = numericAmount + platformFee;
+  const cardTotal = numericCardValue * state.quantity;
+
+  const canProceedToPayment = useMemo(() => {
+    if (state.flowType === 'voucher') {
+      return state.purpose !== null && numericAmount > 0;
+    } else if (state.flowType === 'card') {
+      return numericCardValue > 0 && 
+             state.quantity >= 1 && 
+             (!state.sendDirectly || (state.sendDirectly && state.recipientEmail.includes('@')));
+    }
+    return false;
+  }, [state, numericAmount, numericCardValue]);
+
+  // Navigation Handlers
+  const handleTabSwitch = (tabId) => {
+    setActiveTab(tabId);
+    if (tabId === 'voucher') setViewMode('list');
+    else if (tabId === 'card') setViewMode('cardList');
+    else if (tabId === 'history') setViewMode('history');
+    else {
+      setViewMode('buy');
+      updateState({ flowType: 'voucher' });
+    }
+  };
+
+  const startNewDonation = (type) => {
+    setViewMode('buy');
+    updateState({ flowType: type || 'voucher' });
+  };
+
+  const handleBack = () => {
+    if (viewMode === 'batch') setViewMode('list');
+    else if (viewMode === 'dist') setViewMode('batch');
+    else if (viewMode === 'cardDetail') setViewMode('cardList');
+    else if (viewMode === 'qr') setViewMode('cardDetail');
+    else if (viewMode === 'proof') {
+      if (activeTab === 'card') setViewMode('cardDetail');
+      else setViewMode('dist');
+    }
+  };
+
+  const resetFlow = () => {
+    setIsSuccess(false);
+    if (state.flowType === 'voucher') {
+      setActiveTab('voucher');
+      setViewMode('list');
+    } else {
+      setActiveTab('card');
+      setViewMode('cardList');
+    }
+    setState({
+      flowType: 'voucher', purpose: 'food', amount: '', currency: 'USD',
+      paymentMethod: 'USDV', cardValue: '', quantity: 1,
+      sendDirectly: false, recipientName: '', recipientEmail: ''
+    });
+  };
+
+  // Header Title
+  const getHeaderTitle = () => {
+    if (activeTab === 'history') return 'Transaction History';
+    switch(viewMode) {
+      case 'buy': return activeTab === 'card' ? 'Buy Charity Gift Cards' : 'Gift Charity';
+      case 'list': return 'Charity E-Voucher';
+      case 'batch': return 'Batch Details';
+      case 'dist': return 'Distribution Details';
+      case 'cardList': return 'Charity Gift Cards';
+      case 'cardDetail': return 'E-Gift Cards Details';
+      case 'qr': return 'Gift Via QR Code';
+      case 'proof': return 'Uploaded Proof';
+      default: return 'Gift Charity';
+    }
+  };
+
+  const getBadgeClasses = (status) => {
+    switch(status) {
+      case 'In Distribution': return 'bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/40';
+      case 'Distributed': return 'bg-blue-900/40 text-blue-300 border border-blue-800';
+      case 'Completed': 
+      case 'Redeemed': return 'bg-emerald-900/40 text-emerald-300 border border-emerald-800';
+      case 'Available': return 'bg-[#262626] text-[#F3E5AB] border border-[#444]';
+      case 'Gifted': return 'bg-black text-[#CCCCCC] border border-[#333]';
+      default: return 'bg-[#1A1A1A] text-[#CCCCCC]';
+    }
+  };
+
+  // Rendering Helpers
+  const renderTabs = () => {
+    const tabs = [
+      { id: 'all', label: 'Buy Gift Charity' },
+      { id: 'voucher', label: 'Charity E-Voucher' },
+      { id: 'card', label: 'Charity E-Gift Card' },
+      { id: 'history', label: 'Transaction History' }
+    ];
+
+    if (!['buy', 'list', 'cardList', 'history'].includes(viewMode)) return null;
+
+    return (
+      <div className="flex px-6 pt-6 border-b border-[#262626] relative z-10 overflow-x-auto whitespace-nowrap scrollbar-hide bg-[#121212]/80 backdrop-blur-md">
+        {tabs.map(tab => (
+          <button 
+            key={tab.id} 
+            onClick={() => handleTabSwitch(tab.id)}
+            className={`flex-none sm:flex-auto pb-4 px-4 mx-2 relative font-medium transition-all text-xs sm:text-[13px] tracking-wide uppercase ${
+              activeTab === tab.id 
+                ? 'text-[#D4AF37]' 
+                : 'text-[#A3A3A3] hover:text-[#E8DCC4]'
+            }`}
+          >
+            {tab.label}
+            {activeTab === tab.id && (
+              <div className="absolute bottom-0 left-0 right-0 h-[1.5px] bg-gradient-to-r from-[#D4AF37] to-[#F3E5AB]" />
+            )}
+          </button>
+        ))}
+      </div>
+    );
+  };
+
+  // ========== VIEW RENDERS ========== //
+
+  const renderBuyFlow = () => (
+    <div className="p-4 sm:p-8 flex flex-col gap-8 animate-in slide-in-from-bottom-4 duration-700">
+      
+      {/* STEP 1: GIFT TYPE */}
+      <div className="bg-[#121212] border border-[#262626] rounded-xl overflow-hidden shadow-[0_4px_30px_rgba(0,0,0,0.5)]">
+        <div className="flex items-center px-6 py-5 bg-[#0A0A0A] border-b border-[#262626]">
+          <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full border border-[#D4AF37] text-[#D4AF37] flex items-center justify-center font-medium text-xs sm:text-[13px] mr-4">01</div>
+          <h3 className="font-medium text-transparent bg-clip-text bg-gradient-to-r from-[#D4AF37] to-[#F3E5AB] uppercase tracking-widest text-xs sm:text-[13px] m-0">Gift Type</h3>
+        </div>
+        <div className="p-6">
+          <p className="text-[#CCCCCC] text-[13px] sm:text-sm mb-5">Choose how you want to share your contribution</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            <div 
+              onClick={() => updateState({ flowType: 'voucher' })}
+              className={`border rounded-xl p-5 flex items-center gap-5 cursor-pointer transition-all duration-300 ${
+                state.flowType === 'voucher' ? 'border-[#D4AF37] bg-[#D4AF37]/5 shadow-[0_0_15px_rgba(212,175,55,0.1)] scale-[1.02]' : 'border-[#262626] hover:border-[#D4AF37] hover:-translate-y-1 hover:shadow-[0_8px_25px_rgba(212,175,55,0.15)]'
+              }`}
+            >
+              <div className={`w-12 h-12 rounded-lg flex items-center justify-center flex-shrink-0 transition-colors ${
+                state.flowType === 'voucher' ? 'bg-gradient-to-br from-[#D4AF37] to-[#AA771C] text-black' : 'bg-[#1A1A1A] text-[#A3A3A3]'
+              }`}>
+                <Package size={22} strokeWidth={1.5} />
+              </div>
+              <div>
+                <h3 className="font-medium text-[#E8DCC4] text-sm sm:text-[15px] mb-1">Charity E-Voucher</h3>
+                <p className="text-[#A3A3A3] text-[12px] sm:text-[13px] leading-relaxed">Donate directly to a cause and share the impact.</p>
+              </div>
+            </div>
+            
+            <div 
+              onClick={() => updateState({ flowType: 'card' })}
+              className={`border rounded-xl p-5 flex items-center gap-5 cursor-pointer transition-all duration-300 ${
+                state.flowType === 'card' ? 'border-[#D4AF37] bg-[#D4AF37]/5 shadow-[0_0_15px_rgba(212,175,55,0.1)] scale-[1.02]' : 'border-[#262626] hover:border-[#D4AF37] hover:-translate-y-1 hover:shadow-[0_8px_25px_rgba(212,175,55,0.15)]'
+              }`}
+            >
+              <div className={`w-12 h-12 rounded-lg flex items-center justify-center flex-shrink-0 transition-colors ${
+                state.flowType === 'card' ? 'bg-gradient-to-br from-[#D4AF37] to-[#AA771C] text-black' : 'bg-[#1A1A1A] text-[#A3A3A3]'
+              }`}>
+                <Gift size={22} strokeWidth={1.5} />
+              </div>
+              <div>
+                <h3 className="font-medium text-[#E8DCC4] text-sm sm:text-[15px] mb-1">Charity E-Gift Card</h3>
+                <p className="text-[#A3A3A3] text-[12px] sm:text-[13px] leading-relaxed">Buy a gift card that lets the recipient choose.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* STEP 2: DETAILS */}
+      <div className="bg-[#121212] border border-[#262626] rounded-xl overflow-hidden shadow-[0_4px_30px_rgba(0,0,0,0.5)]">
+        <div className="flex items-center px-6 py-5 bg-[#0A0A0A] border-b border-[#262626]">
+          <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full border border-[#D4AF37] text-[#D4AF37] flex items-center justify-center font-medium text-xs sm:text-[13px] mr-4">02</div>
+          <h3 className="font-medium text-transparent bg-clip-text bg-gradient-to-r from-[#D4AF37] to-[#F3E5AB] uppercase tracking-widest text-xs sm:text-[13px] m-0">{state.flowType === 'card' ? 'Gift Card Details' : 'Donation Details'}</h3>
+        </div>
+
+        {state.flowType === 'voucher' ? (
+          <div className="p-6 flex flex-col gap-8">
+            <div>
+              <h3 className="font-medium mb-4 text-[#E8DCC4] text-xs sm:text-[13px] uppercase tracking-widest">Select Purpose</h3>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                {purposes.map(p => {
+                  const Icon = p.icon;
+                  return (
+                    <div 
+                      key={p.id}
+                      onClick={() => updateState({ purpose: p.id })}
+                      className={`relative flex flex-col items-center justify-center p-5 rounded-xl border cursor-pointer transition-all duration-300 ${
+                        state.purpose === p.id ? 'border-[#D4AF37] bg-[#D4AF37]/5 text-[#D4AF37] scale-105 shadow-[0_0_15px_rgba(212,175,55,0.1)]' : 'bg-[#121212] border-[#262626] text-[#A3A3A3] hover:border-[#D4AF37]/80 hover:bg-[#D4AF37]/5 hover:-translate-y-1 hover:shadow-[0_4px_15px_rgba(212,175,55,0.1)]'
+                      }`}
+                    >
+                      <Icon size={26} strokeWidth={1.5} className={`mb-3 transition-transform duration-500 ${state.purpose === p.id ? 'scale-110' : 'opacity-70'}`} />
+                      <span className="text-center font-medium text-[11px] sm:text-xs uppercase tracking-wide">{p.label}</span>
+                      {state.purpose === p.id && (
+                        <div className="absolute top-3 right-3 w-4 h-4 bg-gradient-to-r from-[#D4AF37] to-[#F3E5AB] rounded-full flex items-center justify-center">
+                          <Check size={10} className="text-black" strokeWidth={3} />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <h3 className="font-medium mb-4 text-[#E8DCC4] text-xs sm:text-[13px] uppercase tracking-widest">Donation Amount</h3>
+              <div className="flex gap-4">
+                <div className="relative">
+                  <select 
+                    value={state.currency} 
+                    onChange={(e) => updateState({ currency: e.target.value })}
+                    className="appearance-none bg-[#0A0A0A] border border-[#262626] rounded-lg font-medium text-[#D4AF37] text-sm sm:text-base h-14 pl-4 pr-10 w-28 focus:outline-none focus:border-[#D4AF37] focus:ring-1 focus:ring-[#D4AF37] transition-colors cursor-pointer"
+                  >
+                    <option value="USD">USD</option>
+                    <option value="VND">VND</option>
+                  </select>
+                  <ChevronDown size={16} className="absolute right-4 top-1/2 -translate-y-1/2 text-[#D4AF37] pointer-events-none" />
+                </div>
+                <input 
+                  type="text" 
+                  placeholder="0.00"
+                  value={state.amount}
+                  onChange={(e) => updateState({ amount: formatNumber(e.target.value.replace(/[^0-9.]/g, '')) })}
+                  className="flex-grow bg-[#0A0A0A] border border-[#262626] rounded-lg font-medium text-[#E8DCC4] text-sm sm:text-base h-14 px-5 focus:outline-none focus:border-[#D4AF37] focus:ring-1 focus:ring-[#D4AF37] transition-colors placeholder:text-[#777777]"
+                />
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="p-6 flex flex-col gap-8">
+            <div>
+              <h3 className="font-medium text-[#E8DCC4] uppercase tracking-widest text-xs sm:text-[13px] mb-4">Select Currency & Value</h3>
+              <div className="flex gap-4">
+                <div className="relative">
+                  <select 
+                    value={state.currency} 
+                    onChange={(e) => updateState({ currency: e.target.value })}
+                    className="appearance-none bg-[#0A0A0A] border border-[#262626] rounded-lg font-medium text-[#D4AF37] text-sm sm:text-base h-14 pl-4 pr-10 w-28 focus:outline-none focus:border-[#D4AF37] transition-colors cursor-pointer"
+                  >
+                    <option value="USD">USD</option>
+                    <option value="VND">VND</option>
+                  </select>
+                  <ChevronDown size={16} className="absolute right-4 top-1/2 -translate-y-1/2 text-[#D4AF37] pointer-events-none" />
+                </div>
+                <input 
+                  type="text" 
+                  placeholder="Enter value"
+                  value={state.cardValue}
+                  onChange={(e) => updateState({ cardValue: formatNumber(e.target.value.replace(/[^0-9.]/g, '')) })}
+                  className="flex-grow bg-[#0A0A0A] border border-[#262626] rounded-lg font-medium text-[#E8DCC4] text-sm sm:text-base h-14 px-5 focus:outline-none focus:border-[#D4AF37] transition-colors placeholder:text-[#777777]"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between bg-[#0A0A0A] border border-[#262626] p-4 rounded-xl">
+              <h3 className="font-medium text-[#CCCCCC] m-0 uppercase text-[11px] sm:text-[13px] tracking-widest">Quantity</h3>
+              <div className="flex items-center gap-4 bg-[#121212] rounded-lg p-1 border border-[#262626] shadow-sm">
+                <button onClick={() => updateState({ quantity: Math.max(1, state.quantity - 1) })} className="w-8 h-8 rounded flex items-center justify-center text-[#A3A3A3] hover:text-[#D4AF37] hover:bg-[#1A1A1A] transition-colors">
+                  <Minus size={16} strokeWidth={1.5} />
+                </button>
+                <span className="font-medium text-[#E8DCC4] text-center w-6 text-sm sm:text-base">{state.quantity}</span>
+                <button onClick={() => updateState({ quantity: state.quantity + 1 })} className="w-8 h-8 rounded flex items-center justify-center text-[#D4AF37] hover:bg-[#D4AF37]/10 transition-colors">
+                  <Plus size={16} strokeWidth={1.5} />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-5">
+              <label className="flex items-center gap-4 cursor-pointer group">
+                <div className={`w-5 h-5 rounded-[4px] flex items-center justify-center border transition-all duration-300 ${state.sendDirectly ? 'bg-gradient-to-r from-[#D4AF37] to-[#F3E5AB] border-[#D4AF37]' : 'bg-[#0A0A0A] border-[#666666] group-hover:border-[#D4AF37]'}`}>
+                  {state.sendDirectly && <Check size={12} className="text-black" strokeWidth={3} />}
+                </div>
+                <span className="text-[#E8DCC4] text-[13px] sm:text-[15px]">Send directly to a recipient</span>
+                <input type="checkbox" className="hidden" checked={state.sendDirectly} onChange={(e) => updateState({ sendDirectly: e.target.checked })} />
+              </label>
+
+              {state.sendDirectly && (
+                <div className="flex flex-col gap-4 animate-in slide-in-from-top-2 duration-500">
+                  <input type="text" placeholder="Recipient Name (Optional)" value={state.recipientName} onChange={(e) => updateState({ recipientName: e.target.value })} className="bg-[#0A0A0A] border border-[#262626] text-[#E8DCC4] rounded-lg h-12 px-4 text-[13px] sm:text-[15px] focus:outline-none focus:border-[#D4AF37] transition-colors placeholder:text-[#777777]" />
+                  <input type="email" placeholder="Recipient Email *" value={state.recipientEmail} onChange={(e) => updateState({ recipientEmail: e.target.value })} className="bg-[#0A0A0A] border border-[#262626] text-[#E8DCC4] rounded-lg h-12 px-4 text-[13px] sm:text-[15px] focus:outline-none focus:border-[#D4AF37] transition-colors placeholder:text-[#777777]" />
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* STEP 3: PAYMENT */}
+      <div className="bg-[#121212] border border-[#262626] rounded-xl overflow-hidden shadow-[0_4px_30px_rgba(0,0,0,0.5)] mb-8">
+        <div className="flex items-center px-6 py-5 bg-[#0A0A0A] border-b border-[#262626]">
+          <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full border border-[#D4AF37] text-[#D4AF37] flex items-center justify-center font-medium text-xs sm:text-[13px] mr-4">03</div>
+          <h3 className="font-medium text-transparent bg-clip-text bg-gradient-to-r from-[#D4AF37] to-[#F3E5AB] uppercase tracking-widest text-xs sm:text-[13px] m-0">Payment</h3>
+        </div>
+
+        <div className="p-6 flex flex-col gap-8">
+          <div>
+            <h3 className="font-medium mb-4 text-[#E8DCC4] text-xs sm:text-[13px] uppercase tracking-widest">Payment Method</h3>
+            <div className="flex flex-col gap-3">
+              {paymentMethods.map(pm => (
+                <div 
+                  key={pm.id} 
+                  onClick={() => updateState({ paymentMethod: pm.id })}
+                  className={`flex items-center justify-between p-4 rounded-xl border cursor-pointer transition-all duration-300 ${
+                    state.paymentMethod === pm.id ? 'border-[#D4AF37] bg-[#D4AF37]/5 shadow-[0_0_10px_rgba(212,175,55,0.1)] scale-[1.02]' : 'border-[#262626] bg-[#121212] hover:border-[#D4AF37] hover:-translate-y-1 hover:shadow-[0_4px_15px_rgba(212,175,55,0.1)]'
+                  }`}
+                >
+                  <div className="flex items-center gap-4">
+                    <div className={`w-4 h-4 rounded-full border flex items-center justify-center transition-colors ${state.paymentMethod === pm.id ? 'border-[#D4AF37]' : 'border-[#666666]'}`}>
+                      {state.paymentMethod === pm.id && <div className="w-2 h-2 bg-[#D4AF37] rounded-full" />}
+                    </div>
+                    <div className="w-9 h-9 rounded-full bg-white flex items-center justify-center overflow-hidden border border-[#262626] shadow-sm">
+                      <img src={pm.image} alt={pm.id} className="w-full h-full object-cover p-1" />
+                    </div>
+                    <span className="font-medium text-[#E8DCC4] text-sm sm:text-[15px]">{pm.id}</span>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-[#A3A3A3] text-[10px] sm:text-[12px] uppercase tracking-wide mb-0.5">Available</p>
+                    <p className="text-[#D4AF37] font-medium text-[12px] sm:text-[14px]">{pm.id === 'BTC' ? '' : '$'}{pm.available}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="bg-[#0A0A0A] border border-[#262626] rounded-xl p-6">
+            <div className="flex items-center gap-3 mb-5 text-[#D4AF37]">
+              <ShieldCheck size={18} strokeWidth={1.5} className="text-[#D4AF37]" />
+              <h3 className="font-medium text-transparent bg-clip-text bg-gradient-to-r from-[#D4AF37] to-[#F3E5AB] uppercase text-[11px] sm:text-[13px] tracking-[0.2em] m-0">Invoice Summary</h3>
+            </div>
+
+            {state.flowType === 'voucher' ? (
+              <>
+                <div className="flex justify-between items-center mb-3">
+                  <span className="text-[#CCCCCC] text-[13px] sm:text-[15px]">Donation Amount</span>
+                  <span className="text-[#E8DCC4] font-medium text-[13px] sm:text-[15px]">${formatNumber(numericAmount)}</span>
+                </div>
+                <div className="flex justify-between items-center mb-4">
+                  <span className="text-[#CCCCCC] text-[13px] sm:text-[15px]">Platform Fee (1.5%)</span>
+                  <span className="text-[#D4AF37] font-medium text-[13px] sm:text-[15px]">${formatNumber(platformFee.toFixed(2))}</span>
+                </div>
+                <div className="h-px bg-[#262626] my-4" />
+                <div className="flex justify-between items-center">
+                  <span className="font-medium text-[#E8DCC4] text-sm sm:text-[15px] uppercase tracking-widest">Total</span>
+                  <span className="font-medium text-transparent bg-clip-text bg-gradient-to-r from-[#D4AF37] to-[#F3E5AB] text-xl sm:text-2xl">${formatNumber(voucherTotal.toFixed(2))}</span>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="flex justify-between items-center mb-3">
+                  <span className="text-[#CCCCCC] text-[13px] sm:text-[15px]">Gift Card Value</span>
+                  <span className="text-[#E8DCC4] font-medium text-[13px] sm:text-[15px]">${formatNumber(numericCardValue)}</span>
+                </div>
+                <div className="flex justify-between items-center mb-4">
+                  <span className="text-[#CCCCCC] text-[13px] sm:text-[15px]">Quantity</span>
+                  <span className="text-[#E8DCC4] font-medium text-[13px] sm:text-[15px]">x{state.quantity}</span>
+                </div>
+                <div className="h-px bg-[#262626] my-4" />
+                <div className="flex justify-between items-center">
+                  <span className="font-medium text-[#E8DCC4] text-sm sm:text-[15px] uppercase tracking-widest">Total</span>
+                  <span className="font-medium text-transparent bg-clip-text bg-gradient-to-r from-[#D4AF37] to-[#F3E5AB] text-xl sm:text-2xl">${formatNumber(cardTotal.toFixed(2))}</span>
+                </div>
+              </>
+            )}
+          </div>
+
+          <button 
+            disabled={!canProceedToPayment}
+            onClick={() => setIsSuccess(true)}
+            className={`self-center px-12 py-3.5 rounded-lg font-bold tracking-widest text-[13px] sm:text-[15px] uppercase transition-all duration-300 ${
+              canProceedToPayment 
+                ? 'bg-gradient-to-r from-[#D4AF37] via-[#F3E5AB] to-[#D4AF37] text-black hover:scale-[1.02] hover:shadow-[0_0_30px_rgba(212,175,55,0.4)]' 
+                : 'bg-[#1A1A1A] text-[#777777] border border-[#262626] cursor-not-allowed'
+            }`}
+          >
+            Confirm Payment
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  const renderList = () => (
+    <div className="p-4 sm:p-6 flex flex-col gap-5 animate-in slide-in-from-bottom-4 duration-700">
+      {mockBatches.length > 0 ? (
+        <>
+          <div className="flex justify-between items-center mb-2">
+            <div className="relative">
+              <select 
+                value={filterStatus} 
+                onChange={e => setFilterStatus(e.target.value)} 
+                className="appearance-none text-[11px] sm:text-[13px] uppercase tracking-wide font-medium bg-[#0A0A0A] border border-[#262626] text-[#E8DCC4] rounded-md pl-3 pr-8 py-2 outline-none focus:border-[#D4AF37] cursor-pointer"
+              >
+                <option value="ALL">All Statuses</option>
+                <option value="In Distribution">In Distribution</option>
+                <option value="Distributed">Distributed</option>
+                <option value="Completed">Completed</option>
+              </select>
+              <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#A3A3A3] pointer-events-none" />
+            </div>
+            <button 
+              onClick={() => startNewDonation('voucher')}
+              className="bg-gradient-to-r from-[#D4AF37] to-[#F3E5AB] text-black text-[11px] sm:text-[13px] uppercase tracking-wide font-bold px-5 py-2 rounded-md flex items-center gap-2 hover:scale-105 hover:shadow-[0_0_15px_rgba(212,175,55,0.4)] transition-all duration-300"
+            >
+              <Plus size={14} strokeWidth={2.5} /> Donate Now
+            </button>
+          </div>
+          
+          {(filterStatus === 'ALL' ? mockBatches : mockBatches.filter(b => b.status === filterStatus)).map(batch => (
+            <div key={batch.id} className="bg-[#121212] border border-[#262626] rounded-xl p-5 flex flex-col gap-2.5 shadow-lg hover:border-[#D4AF37]/60 hover:-translate-y-1 hover:shadow-[0_8px_25px_rgba(212,175,55,0.15)] transition-all duration-300">
+              <div className="flex justify-between items-center">
+                <span className="font-medium text-[#E8DCC4] text-[13px] sm:text-[15px] tracking-wide">BATCH #{batch.id}</span>
+                <span className="font-medium text-[#D4AF37] text-[13px] sm:text-[15px]">{formatNumber(batch.amount)} {batch.currency}</span>
+              </div>
+              <span className="text-[#CCCCCC] text-[13px] sm:text-[15px]">{batch.purpose}</span>
+              <span className="text-[#888888] text-[11px] sm:text-[13px] uppercase tracking-wide">Donated: {batch.date}</span>
+              
+              <div className="flex justify-between items-center mt-4 pt-4 border-t border-[#262626]">
+                <span className={`px-2.5 py-1 rounded text-[10px] sm:text-[12px] font-medium uppercase tracking-wider ${getBadgeClasses(batch.status)}`}>{batch.status}</span>
+                <button 
+                  onClick={() => { setSelectedBatch(batch); setViewMode('batch'); setBatchTab('overview'); }}
+                  className="text-[11px] sm:text-[13px] font-medium tracking-wide text-[#D4AF37] hover:text-[#F3E5AB] transition-colors flex items-center gap-1.5"
+                >
+                  <Eye size={14} strokeWidth={2} /> View Details
+                </button>
+              </div>
+            </div>
+          ))}
+        </>
+      ) : (
+        <div className="flex flex-col items-center text-center p-10 mt-10">
+          <div className="w-16 h-16 rounded-full flex items-center justify-center mb-5 bg-[#0A0A0A] border border-[#262626]">
+            <Inbox size={24} strokeWidth={1.5} className="text-[#D4AF37]" />
+          </div>
+          <h3 className="font-medium text-[#E8DCC4] uppercase tracking-widest text-xs sm:text-sm mb-3">No Donation History</h3>
+          <p className="text-[#A3A3A3] text-[13px] sm:text-[15px] mb-8">You have not made any charity e-voucher donations yet.</p>
+          <button onClick={() => startNewDonation('voucher')} className="bg-gradient-to-r from-[#D4AF37] to-[#F3E5AB] text-black px-8 rounded-lg font-bold tracking-widest text-[11px] sm:text-[13px] uppercase py-3 hover:scale-105 hover:shadow-[0_0_15px_rgba(212,175,55,0.4)] transition-all duration-300">Donate Now</button>
+        </div>
+      )}
+    </div>
+  );
+
+  const renderCardList = () => {
+    const cards = cardSubTab === 'egift' 
+      ? mockGiftCards.filter(c => c.status !== 'Redeemed' && (cardFilterStatus === 'ALL' || c.status === cardFilterStatus))
+      : mockGiftCards.filter(c => c.status === 'Redeemed');
+
+    return (
+      <div className="flex flex-col animate-in slide-in-from-bottom-4 duration-700">
+        <div className="px-6 pt-5 pb-3 z-10 bg-[#121212]/80 backdrop-blur-md">
+          <div className="flex p-1 rounded-lg bg-[#0A0A0A] border border-[#262626] max-w-sm mx-auto">
+             <button onClick={() => setCardSubTab('egift')} className={`flex-1 py-2 text-center rounded-md text-[11px] sm:text-[13px] uppercase tracking-widest transition-all duration-300 ${cardSubTab === 'egift' ? 'bg-[#121212] text-[#D4AF37] shadow-sm font-medium border border-[#333]' : 'text-[#A3A3A3] border border-transparent'}`}>E-Gift Card</button>
+             <button onClick={() => setCardSubTab('redeem')} className={`flex-1 py-2 text-center rounded-md text-[11px] sm:text-[13px] uppercase tracking-widest transition-all duration-300 ${cardSubTab === 'redeem' ? 'bg-[#121212] text-[#D4AF37] shadow-sm font-medium border border-[#333]' : 'text-[#A3A3A3] border border-transparent'}`}>Redeem History</button>
+          </div>
+        </div>
+
+        <div className="p-4 sm:p-6 flex flex-col gap-5">
+          {cardSubTab === 'egift' && (
+            <div className="flex justify-between items-center mb-2">
+              <div className="relative">
+                <select 
+                  value={cardFilterStatus} 
+                  onChange={e => setCardFilterStatus(e.target.value)} 
+                  className="appearance-none text-[11px] sm:text-[13px] uppercase tracking-wide font-medium bg-[#0A0A0A] border border-[#262626] text-[#E8DCC4] rounded-md pl-3 pr-8 py-2 outline-none focus:border-[#D4AF37] cursor-pointer"
+                >
+                  <option value="ALL">Filter Status: All</option>
+                  <option value="Available">Available</option>
+                  <option value="Gifted">Gifted</option>
+                </select>
+                <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#A3A3A3] pointer-events-none" />
+              </div>
+              <button 
+                onClick={() => startNewDonation('card')}
+                className="bg-gradient-to-r from-[#D4AF37] to-[#F3E5AB] text-black text-[11px] sm:text-[13px] uppercase tracking-wide font-bold px-5 py-2 rounded-md flex items-center gap-2 hover:scale-105 hover:shadow-[0_0_15px_rgba(212,175,55,0.4)] transition-all duration-300"
+              >
+                <Plus size={14} strokeWidth={2.5} /> Buy Gift Card
+              </button>
+            </div>
+          )}
+          
+          {cards.length > 0 ? cards.map(card => (
+            <div key={card.id} className="bg-[#121212] border border-[#262626] rounded-xl p-5 flex flex-col gap-2.5 shadow-lg hover:border-[#D4AF37]/60 hover:-translate-y-1 hover:shadow-[0_8px_25px_rgba(212,175,55,0.15)] transition-all duration-300">
+              <div className="flex justify-between items-center">
+                <span className="font-medium text-[#E8DCC4] text-[13px] sm:text-[15px] tracking-wide">CARD {card.maskedNumber}</span>
+                <span className="font-medium text-[#D4AF37] text-[13px] sm:text-[15px]">{formatNumber(card.value)} {card.currency}</span>
+              </div>
+              {card.status === 'Gifted' && <span className="text-[#CCCCCC] text-[12px] sm:text-[14px] truncate">Recipient: {card.recipientName}</span>}
+              {card.status === 'Redeemed' && <span className="text-[#CCCCCC] text-[12px] sm:text-[14px] truncate">Redeemed by: {card.redeemerName}</span>}
+              <span className="text-[#888888] text-[11px] sm:text-[13px] uppercase tracking-wide">Created: {card.createdDate}</span>
+              
+              <div className="flex justify-between items-center mt-4 pt-4 border-t border-[#262626]">
+                <span className={`px-2.5 py-1 rounded text-[10px] sm:text-[12px] font-medium uppercase tracking-wider ${getBadgeClasses(card.status)}`}>{card.status}</span>
+                <button 
+                  onClick={() => { setSelectedCard(card); setSelectedDist(null); setViewMode('cardDetail'); }}
+                  className="text-[11px] sm:text-[13px] font-medium tracking-wide text-[#D4AF37] hover:text-[#F3E5AB] transition-colors flex items-center gap-1.5"
+                >
+                  <Eye size={14} strokeWidth={2} /> View Details
+                </button>
+              </div>
+            </div>
+          )) : (
+            <div className="flex flex-col items-center text-center p-10 mt-10">
+              <div className="w-16 h-16 rounded-full flex items-center justify-center mb-5 bg-[#0A0A0A] border border-[#262626]">
+                <Inbox size={24} strokeWidth={1.5} className="text-[#D4AF37]" />
+              </div>
+              <h3 className="font-medium text-[#E8DCC4] uppercase tracking-widest text-xs sm:text-sm mb-3">
+                {cardSubTab === 'egift' ? 'No Gift Cards' : 'No Redeemed History'}
+              </h3>
+              <p className="text-[#A3A3A3] text-[13px] sm:text-[15px] mb-0">
+                {cardSubTab === 'egift' ? 'No gift cards found.' : 'Nothing found here.'}
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  const renderHistory = () => (
+    <div className="p-4 sm:p-6 flex flex-col gap-6 animate-in slide-in-from-bottom-4 duration-700">
+      <div className="flex justify-between items-center mb-2">
+        <span className="text-[#A3A3A3] text-xs sm:text-sm">79 results</span>
+        <div className="relative">
+          <select value={historyFilter} onChange={(e) => setHistoryFilter(e.target.value)} className="appearance-none text-[11px] sm:text-[13px] uppercase tracking-wide font-medium bg-[#0A0A0A] border border-[#262626] text-[#E8DCC4] rounded-md pl-3 pr-8 py-2 outline-none focus:border-[#D4AF37] cursor-pointer">
+            <option value="ALL">Filter type: All</option>
+            <option value="E-Voucher">E-Voucher</option>
+            <option value="E-Gift Card">E-Gift Card</option>
+          </select>
+          <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#A3A3A3] pointer-events-none" />
+        </div>
+      </div>
+
+      <div className="border-b border-[#333333] pb-2 flex justify-between items-center text-[#E8DCC4]">
+        <span className="text-xs sm:text-sm font-medium uppercase tracking-widest text-[#D4AF37]">November, 2024</span>
+        <span className="text-xs sm:text-sm text-[#A3A3A3]">(3)</span>
+      </div>
+
+      <div className="bg-[#121212] border border-[#262626] rounded-xl shadow-lg overflow-hidden flex flex-col">
+        {[1,2,3].map(i => (
+          <div key={i} className="flex flex-col p-5 border-b border-[#262626] last:border-b-0 hover:bg-[#1A1A1A] hover:pl-7 transition-all duration-300 cursor-pointer">
+            <div className="flex justify-between items-center mb-2">
+              <div className="text-[#A3A3A3] text-[11px] sm:text-[13px] uppercase tracking-widest">TxID <span className="text-[#E8DCC4] font-medium ml-1">1760****7179</span></div>
+              <div className="font-medium text-[#D4AF37] text-sm sm:text-base">$5,000</div>
+            </div>
+            <div className="flex justify-between items-center">
+              <div className="text-[#888888] text-[11px] sm:text-[13px]">Nov 27, 2024 09:09 PM</div>
+              <div className="text-[10px] sm:text-[12px] text-emerald-400 font-medium uppercase tracking-wider">Completed</div>
+            </div>
+            <div className="flex justify-end mt-3 pt-3 border-t border-[#262626]/50">
+              <button 
+                  onClick={() => {}}
+                  className="text-[11px] sm:text-[13px] font-medium tracking-wide text-[#D4AF37] hover:text-[#F3E5AB] transition-colors flex items-center gap-1.5"
+                >
+                  <Eye size={14} strokeWidth={2} /> View Details
+                </button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+
+  const renderBatchDetails = () => (
+    <div className="flex flex-col h-full animate-in slide-in-from-right-4 duration-500">
+      <div className="flex px-6 pt-5 border-b border-[#262626] bg-[#121212]/80 backdrop-blur-md sticky top-0 z-10">
+         <button onClick={() => setBatchTab('overview')} className={`flex-1 pb-4 relative font-medium text-[11px] sm:text-[13px] uppercase tracking-widest ${batchTab === 'overview' ? 'text-[#D4AF37]' : 'text-[#A3A3A3] hover:text-[#E8DCC4]'}`}>
+            Overview
+            {batchTab === 'overview' && <div className="absolute bottom-0 left-6 right-6 h-[1.5px] bg-gradient-to-r from-[#D4AF37] to-[#F3E5AB]" />}
+         </button>
+         <button onClick={() => setBatchTab('distributed')} className={`flex-1 pb-4 relative font-medium text-[11px] sm:text-[13px] uppercase tracking-widest ${batchTab === 'distributed' ? 'text-[#D4AF37]' : 'text-[#A3A3A3] hover:text-[#E8DCC4]'}`}>
+            Distributed
+            {batchTab === 'distributed' && <div className="absolute bottom-0 left-6 right-6 h-[1.5px] bg-gradient-to-r from-[#D4AF37] to-[#F3E5AB]" />}
+         </button>
+         <button onClick={() => setBatchTab('receipt')} className={`flex-1 pb-4 relative font-medium text-[11px] sm:text-[13px] uppercase tracking-widest ${batchTab === 'receipt' ? 'text-[#D4AF37]' : 'text-[#A3A3A3] hover:text-[#E8DCC4]'}`}>
+            Tax Receipt
+            {batchTab === 'receipt' && <div className="absolute bottom-0 left-6 right-6 h-[1.5px] bg-gradient-to-r from-[#D4AF37] to-[#F3E5AB]" />}
+         </button>
+      </div>
+
+      <div className="p-4 sm:p-6">
+         {batchTab === 'overview' && (
+             <div className="bg-[#121212] border border-[#262626] rounded-xl p-6 shadow-lg flex flex-col gap-4">
+                 <div>
+                   <h4 className="font-medium text-[#D4AF37] text-sm sm:text-base uppercase tracking-widest mb-2">Batch #{selectedBatch?.id}</h4>
+                   <p className="text-[#A3A3A3] text-[13px] sm:text-[15px] mb-1">Purpose: <span className="text-[#E8DCC4] font-medium">{selectedBatch?.purpose}</span></p>
+                   <p className="text-[#A3A3A3] text-[13px] sm:text-[15px] mb-0">Donated on: <span className="text-[#E8DCC4] font-medium">{selectedBatch?.date}</span></p>
+                 </div>
+
+                 <div className="bg-[#0A0A0A] rounded-xl p-5 border border-[#262626] mt-2">
+                     <div className="flex justify-between items-center mb-3">
+                         <span className="text-[#A3A3A3] text-[12px] sm:text-[14px]">Donation Amount</span>
+                         <span className="font-medium text-[#D4AF37] text-sm sm:text-base">{formatNumber(selectedBatch?.amount)} {selectedBatch?.currency}</span>
+                     </div>
+                     <div className="flex justify-between items-center mb-3">
+                         <span className="text-[#A3A3A3] text-[12px] sm:text-[14px]">Distributed</span>
+                         <span className="font-medium text-[#E8DCC4] text-sm sm:text-base">{formatNumber(selectedBatch?.distributed)} {selectedBatch?.currency}</span>
+                     </div>
+                     <div className="flex justify-between items-center mb-5">
+                         <span className="text-[#A3A3A3] text-[12px] sm:text-[14px]">Remaining</span>
+                         <span className="font-medium text-[#E8DCC4] text-sm sm:text-base">{formatNumber(selectedBatch?.amount - selectedBatch?.distributed)} {selectedBatch?.currency}</span>
+                     </div>
+                     <div className="w-full bg-[#262626] rounded-full h-1.5 overflow-hidden">
+                        <div className="bg-gradient-to-r from-[#D4AF37] to-[#F3E5AB] h-1.5 rounded-full" style={{ width: `${(selectedBatch?.distributed / selectedBatch?.amount) * 100}%` }}></div>
+                     </div>
+                 </div>
+             </div>
+         )}
+         {batchTab === 'distributed' && (
+             <div className="flex flex-col gap-5">
+                 {(mockDistributions[selectedBatch?.id] || []).map(dist => (
+                     <div key={dist.id} className="bg-[#121212] border border-[#262626] rounded-xl p-5 shadow-lg hover:border-[#D4AF37]/40 transition-all duration-300 flex flex-col gap-2.5">
+                         <div className="flex justify-between items-start">
+                             <span className="font-medium text-[#E8DCC4] text-[13px] sm:text-[15px] truncate pr-3 max-w-[70%]">{dist.recipient}</span>
+                             <span className="font-medium text-[#D4AF37] text-[13px] sm:text-[15px] flex-shrink-0">{formatNumber(dist.amount)} {dist.currency}</span>
+                         </div>
+                         <span className="text-[#888888] text-[11px] sm:text-[13px] uppercase tracking-wide">Distributed on: {dist.date}</span>
+                         <div className="flex justify-between items-center mt-4 pt-4 border-t border-[#262626]">
+                             <span className={`px-2.5 py-1 rounded text-[10px] sm:text-[12px] font-medium uppercase tracking-wider ${getBadgeClasses(dist.status)}`}>{dist.status}</span>
+                             <button 
+                                onClick={() => { setSelectedDist(dist); setSelectedCard(null); setViewMode('dist'); }} 
+                                className="text-[11px] sm:text-[13px] font-medium tracking-wide text-[#D4AF37] hover:text-[#F3E5AB] transition-colors flex items-center gap-1.5"
+                              >
+                               <Eye size={14} strokeWidth={2} /> View Details
+                             </button>
+                         </div>
+                     </div>
+                 ))}
+             </div>
+         )}
+         {batchTab === 'receipt' && (
+             <div className="max-w-[420px] mx-auto w-full bg-[#121212] border border-[#262626] rounded-xl p-6 sm:p-8 shadow-lg flex flex-col gap-6">
+                 <div className="text-center pb-6 border-b border-[#262626] border-dashed relative">
+                     <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-[#121212] px-4 text-[#D4AF37]">
+                        <BadgeCheck size={28} strokeWidth={1.5} />
+                     </div>
+                     <h5 className="font-serif text-transparent bg-clip-text bg-gradient-to-r from-[#D4AF37] to-[#F3E5AB] text-lg sm:text-xl mb-2 mt-4 tracking-wide">VLINKPAY FOUNDATION</h5>
+                     <p className="text-[#A3A3A3] text-[11px] sm:text-[13px] uppercase tracking-widest mb-1">EIN: 92-0312176</p>
+                     <p className="text-[#A3A3A3] text-[11px] sm:text-[13px] uppercase tracking-widest m-0">5444 Westheimer Rd Ste 1000, Houston, TX</p>
+                 </div>
+                 
+                 <div className="flex flex-col text-center">
+                     <h6 className="font-medium text-[#D4AF37] text-[10px] sm:text-[12px] uppercase tracking-[0.2em] mb-3">FOUNDATION RECEIPT</h6>
+                     <p className="text-[#CCCCCC] text-[12px] sm:text-[14px] mb-1">Receipt ID: <span className="font-medium text-[#E8DCC4]">FND-RCPT-2025-11892</span></p>
+                     <p className="text-[#CCCCCC] text-[12px] sm:text-[14px] m-0">Date Issued: <span className="font-medium text-[#E8DCC4]">Oct 28, 2025 - 09:00</span></p>
+                 </div>
+
+                 <div className="flex flex-col gap-6">
+                   <div>
+                       <h6 className="font-medium text-[#D4AF37] text-[11px] sm:text-[13px] uppercase tracking-widest mb-4 border-b border-[#D4AF37]/30 inline-block pb-1">Donor Information</h6>
+                       <p className="text-[#A3A3A3] text-[12px] sm:text-[14px] mb-2 flex justify-between"><span>Full Name:</span> <span className="text-[#E8DCC4] font-medium text-right">Nguyen Van A</span></p>
+                       <p className="text-[#A3A3A3] text-[12px] sm:text-[14px] mb-2 flex justify-between"><span>Email:</span> <span className="text-[#E8DCC4] font-medium text-right">nguyen@email.com</span></p>
+                       <p className="text-[#A3A3A3] text-[12px] sm:text-[14px] m-0 flex justify-between"><span>Wallet Address:</span> <span className="text-[#E8DCC4] font-medium text-right">0xA83F...9C21</span></p>
+                   </div>
+
+                   <div>
+                       <h6 className="font-medium text-[#D4AF37] text-[11px] sm:text-[13px] uppercase tracking-widest mb-4 border-b border-[#D4AF37]/30 inline-block pb-1">Donation Summary</h6>
+                       <p className="text-[#A3A3A3] text-[12px] sm:text-[14px] mb-2 flex justify-between"><span>Batch ID:</span> <span className="text-[#E8DCC4] font-medium text-right">#{selectedBatch?.id}</span></p>
+                       <p className="text-[#A3A3A3] text-[12px] sm:text-[14px] mb-2 flex justify-between"><span>Program:</span> <span className="text-[#E8DCC4] font-medium text-right">{selectedBatch?.purpose}</span></p>
+                       <div className="flex justify-between items-center mt-3 pt-3 border-t border-[#262626] border-dashed">
+                         <span className="text-[#A3A3A3] text-[12px] sm:text-[14px] uppercase tracking-widest">Amount</span>
+                         <span className="text-[#D4AF37] font-medium text-lg">{formatNumber(selectedBatch?.amount)} {selectedBatch?.currency}</span>
+                       </div>
+                   </div>
+                 </div>
+
+                 <div className="bg-[#0A0A0A] p-4 sm:p-5 rounded border border-[#262626]">
+                     <p className="text-[#A3A3A3] text-[11px] sm:text-[12px] leading-relaxed m-0 text-center">
+                       Your donation has been recorded for tax and supporting documentation purposes. No goods or services were provided in exchange for this donation.
+                     </p>
+                 </div>
+
+                 <button onClick={() => alert('Downloading Receipt...')} className="border border-[#D4AF37] text-[#D4AF37] hover:bg-[#D4AF37] hover:text-black rounded-lg font-bold text-[11px] sm:text-[13px] uppercase tracking-widest py-3.5 hover:scale-[1.02] transition-all duration-300 mt-2">
+                     Download Tax Receipt
+                 </button>
+             </div>
+         )}
+      </div>
+    </div>
+  );
+
+  const renderCardDetail = () => (
+    <div className="p-4 sm:p-6 animate-in slide-in-from-right-4 duration-500">
+       <div className="bg-[#121212] border border-[#262626] rounded-xl p-6 sm:p-8 shadow-lg flex flex-col gap-5">
+           <h6 className="font-medium text-[#D4AF37] text-sm sm:text-base uppercase tracking-widest mb-2 border-b border-[#D4AF37]/30 inline-block pb-2 self-start">E-Gift Card</h6>
+           
+           <div className="flex justify-between items-center mt-2">
+               <span className="text-[#A3A3A3] text-[13px] sm:text-[15px]">Status</span>
+               <span className={`px-2.5 py-1 rounded text-[10px] sm:text-[12px] font-medium uppercase tracking-wider ${getBadgeClasses(selectedCard?.status)}`}>{selectedCard?.status}</span>
+           </div>
+           <div className="flex justify-between items-center">
+               <span className="text-[#A3A3A3] text-[13px] sm:text-[15px]">Card Number</span>
+               <span className="font-medium text-[#E8DCC4] text-[13px] sm:text-[15px] tracking-widest">{selectedCard?.maskedNumber}</span>
+           </div>
+           <div className="flex justify-between items-center">
+               <span className="text-[#A3A3A3] text-[13px] sm:text-[15px]">Card Value</span>
+               <span className="font-medium text-[#D4AF37] text-[15px] sm:text-lg">{formatNumber(selectedCard?.value)} {selectedCard?.currency}</span>
+           </div>
+           <div className="flex justify-between items-center">
+               <span className="text-[#A3A3A3] text-[13px] sm:text-[15px]">Created Date</span>
+               <span className="font-medium text-[#E8DCC4] text-[13px] sm:text-[15px]">{selectedCard?.createdDate}</span>
+           </div>
+
+           {(selectedCard?.status === 'Gifted' || selectedCard?.status === 'Redeemed') && (
+             <>
+               <div className="h-px bg-[#262626] my-3" />
+               <h6 className="font-medium text-[#D4AF37] text-[11px] sm:text-[13px] uppercase tracking-widest mb-2">Recipient</h6>
+               <div className="flex justify-between items-start">
+                   <span className="text-[#A3A3A3] text-[13px] sm:text-[15px]">Recipient Name</span>
+                   <span className="font-medium text-[#E8DCC4] text-[13px] sm:text-[15px] text-right">{selectedCard?.recipientName}</span>
+               </div>
+               {selectedCard?.recipientEmail && (
+                 <div className="flex justify-between items-start mt-2">
+                     <span className="text-[#A3A3A3] text-[13px] sm:text-[15px]">Recipient Email</span>
+                     <span className="font-medium text-[#E8DCC4] text-[13px] sm:text-[15px] text-right">{selectedCard?.recipientEmail}</span>
+                 </div>
+               )}
+             </>
+           )}
+
+           {selectedCard?.status === 'Redeemed' && (
+             <>
+               <div className="h-px bg-[#262626] my-3" />
+               <h6 className="font-medium text-[#D4AF37] text-[11px] sm:text-[13px] uppercase tracking-widest mb-2">Redemption Details</h6>
+               <div className="flex justify-between items-center mb-2.5">
+                   <span className="text-[#A3A3A3] text-[13px] sm:text-[15px]">Redeemer</span>
+                   <span className="font-medium text-[#E8DCC4] text-[13px] sm:text-[15px]">{selectedCard?.redeemerName}</span>
+               </div>
+               <div className="flex justify-between items-start mb-2.5">
+                   <span className="text-[#A3A3A3] text-[13px] sm:text-[15px]">Merchant</span>
+                   <span className="font-medium text-[#E8DCC4] text-[13px] sm:text-[15px] text-right max-w-[60%]">{selectedCard?.merchant}</span>
+               </div>
+               <div className="flex justify-between items-center mb-2.5">
+                   <span className="text-[#A3A3A3] text-[13px] sm:text-[15px]">Date</span>
+                   <span className="font-medium text-[#E8DCC4] text-[13px] sm:text-[15px]">{selectedCard?.redeemedDate}</span>
+               </div>
+               <div className="flex justify-between items-center mt-4">
+                   <span className="text-[#A3A3A3] text-[13px] sm:text-[15px]">Proof of Redemption</span>
+                   {selectedCard?.hasProof ? (
+                     <button onClick={() => setViewMode('proof')} className="text-[#D4AF37] font-medium text-[12px] sm:text-[14px] tracking-wide hover:underline">[View]</button>
+                   ) : (
+                     <span className="text-[#888888] text-[12px] sm:text-[14px] italic">Not available</span>
+                   )}
+               </div>
+             </>
+           )}
+
+           {selectedCard?.status === 'Available' && (
+             <button onClick={() => setViewMode('qr')} className="bg-gradient-to-r from-[#D4AF37] to-[#F3E5AB] text-black mx-auto rounded-lg font-bold text-[11px] sm:text-[13px] uppercase tracking-widest py-3.5 px-10 mt-6 hover:scale-105 hover:shadow-[0_0_20px_rgba(212,175,55,0.4)] transition-all duration-300">
+               Gift via QR
+             </button>
+           )}
+       </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen bg-[#0A0A0A] font-sans text-[#E8DCC4] relative selection:bg-[#D4AF37] selection:text-black">
+      {/* Decorative Background Effects (Gold Luxury glow) */}
+      <div className="hidden sm:block absolute w-[600px] h-[600px] rounded-full top-[-100px] left-[calc(50%-500px)] blur-[120px] opacity-20 pointer-events-none" style={{ background: 'radial-gradient(circle, #D4AF37 0%, transparent 70%)' }} />
+      <div className="hidden sm:block absolute w-[700px] h-[700px] rounded-full bottom-[-150px] right-[calc(50%-550px)] blur-[140px] opacity-10 pointer-events-none" style={{ background: 'radial-gradient(circle, #D4AF37 0%, transparent 70%)' }} />
+
+      <div className="max-w-[1000px] mx-auto min-h-screen flex flex-col relative z-10 bg-[#0A0A0A] sm:bg-transparent shadow-none sm:shadow-2xl">
+        
+        {/* Header */}
+        <header className="flex items-center justify-between px-6 py-5 z-20 flex-shrink-0 bg-[#121212] sm:bg-[#121212]/90 sm:backdrop-blur-xl border-b border-[#262626] sm:border-none">
+          <div className="w-24">
+            {['batch', 'dist', 'cardDetail', 'qr', 'proof'].includes(viewMode) && (
+              <button onClick={handleBack} className="text-[#D4AF37] hover:text-[#F3E5AB] font-bold flex items-center text-[12px] sm:text-[14px] tracking-wide transition-colors">
+                <ArrowLeft size={16} strokeWidth={2.5} className="mr-1.5" /> Back
+              </button>
+            )}
+          </div>
+          <h1 className="text-[13px] sm:text-base font-bold uppercase tracking-[0.15em] text-center flex-grow m-0 text-transparent bg-clip-text bg-gradient-to-r from-[#D4AF37] via-[#FFF385] to-[#D4AF37]">{getHeaderTitle()}</h1>
+          <div className="w-24" />
+        </header>
+
+        {renderTabs()}
+
+        {/* Main Scrolling Content Area */}
+        <main className="flex-grow relative overflow-y-auto pb-24 sm:bg-[#121212] sm:rounded-2xl sm:m-6 sm:shadow-[0_8px_40px_rgba(212,175,55,0.03)] sm:border sm:border-[#262626]">
+          {viewMode === 'buy' && renderBuyFlow()}
+          {viewMode === 'list' && renderList()}
+          {viewMode === 'cardList' && renderCardList()}
+          {viewMode === 'history' && renderHistory()}
+          {viewMode === 'batch' && renderBatchDetails()}
+          {viewMode === 'cardDetail' && renderCardDetail()}
+          
+          {/* Dist Details View */}
+          {viewMode === 'dist' && (
+            <div className="p-4 sm:p-6 animate-in slide-in-from-right-4 duration-500">
+              <div className="bg-[#121212] border border-[#262626] rounded-xl p-6 sm:p-8 shadow-lg flex flex-col gap-5">
+                 <div className="flex justify-between items-center mb-2">
+                     <span className="text-[#A3A3A3] text-[13px] sm:text-[15px]">Status</span>
+                     <span className={`px-2.5 py-1 rounded text-[10px] sm:text-[12px] font-medium uppercase tracking-wider ${getBadgeClasses(selectedDist?.status)}`}>{selectedDist?.status}</span>
+                 </div>
+                 <div className="flex justify-between items-center">
+                     <span className="text-[#A3A3A3] text-[13px] sm:text-[15px]">Program</span>
+                     <span className="font-medium text-[#E8DCC4] text-[13px] sm:text-[15px]">{selectedBatch?.purpose}</span>
+                 </div>
+                 <div className="h-px bg-[#262626] my-3" />
+                 
+                 <h6 className="font-medium text-[#D4AF37] text-[11px] sm:text-[13px] uppercase tracking-widest mb-2">Recipient</h6>
+                 <div className="flex justify-between items-start mb-2">
+                     <span className="text-[#A3A3A3] text-[13px] sm:text-[15px]">Full Name</span>
+                     <span className="font-medium text-[#E8DCC4] text-[13px] sm:text-[15px] text-right max-w-[60%]">{selectedDist?.recipient}</span>
+                 </div>
+                 <div className="flex justify-between items-start">
+                     <span className="text-[#A3A3A3] text-[13px] sm:text-[15px]">Address</span>
+                     <span className="font-medium text-[#E8DCC4] text-[13px] sm:text-[15px] text-right max-w-[60%] leading-relaxed">{selectedDist?.address}</span>
+                 </div>
+                 
+                 <div className="h-px bg-[#262626] my-3" />
+                 
+                 <h6 className="font-medium text-[#D4AF37] text-[11px] sm:text-[13px] uppercase tracking-widest mb-2">Distribution Details</h6>
+                 <div className="flex justify-between items-center mb-2">
+                     <span className="text-[#A3A3A3] text-[13px] sm:text-[15px]">Distributed On</span>
+                     <span className="font-medium text-[#E8DCC4] text-[13px] sm:text-[15px]">{selectedDist?.date}</span>
+                 </div>
+                 <div className="flex justify-between items-center">
+                     <span className="text-[#A3A3A3] text-[13px] sm:text-[15px]">Amount</span>
+                     <span className="font-medium text-[#D4AF37] text-[15px] sm:text-lg">{formatNumber(selectedDist?.amount)} {selectedDist?.currency}</span>
+                 </div>
+                 <div className="flex justify-between items-center mt-5">
+                     <span className="text-[#A3A3A3] text-[13px] sm:text-[15px]">Uploaded Proof</span>
+                     {selectedDist?.hasProof ? (
+                       <button onClick={() => setViewMode('proof')} className="text-[#D4AF37] font-medium text-[12px] sm:text-[14px] uppercase tracking-wide hover:underline">[View]</button>
+                     ) : (
+                       <span className="text-[#888888] text-[12px] sm:text-[14px] italic">Not available</span>
+                     )}
+                 </div>
+              </div>
+            </div>
+          )}
+
+          {/* QR View */}
+          {viewMode === 'qr' && (
+            <div className="p-4 sm:p-6 animate-in slide-in-from-bottom-4 duration-500">
+               <div className="max-w-[420px] mx-auto w-full bg-[#121212] border border-[#262626] rounded-xl p-6 sm:p-10 shadow-lg flex flex-col items-center gap-6 text-center relative overflow-hidden">
+                   {/* Decorative top accent */}
+                   <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-[#D4AF37] via-[#F3E5AB] to-[#D4AF37]" />
+
+                   <div className="flex flex-col items-center w-full pb-6 border-b border-[#262626] border-dashed mt-2">
+                       <h4 className="text-[#A3A3A3] font-medium text-[11px] sm:text-[13px] uppercase tracking-[0.2em] mb-2">Charity E-Gift Card</h4>
+                       <div className="text-transparent bg-clip-text bg-gradient-to-r from-[#D4AF37] to-[#F3E5AB] font-serif text-4xl sm:text-5xl tracking-wide mb-1">
+                           {formatNumber(selectedCard?.value || 0)} <span className="text-xl sm:text-2xl">{selectedCard?.currency || 'USD'}</span>
+                       </div>
+                       {selectedCard?.recipientName && (
+                           <p className="text-[#E8DCC4] text-[13px] sm:text-[15px] mt-2 mb-0">For: <span className="font-medium">{selectedCard.recipientName}</span></p>
+                       )}
+                   </div>
+
+                   <div className="bg-white p-4 sm:p-5 rounded-2xl border-4 border-[#121212] shadow-[0_0_0_1px_rgba(212,175,55,0.3)] flex items-center justify-center">
+                      <img 
+                          src="https://i.ibb.co/0y2Cc32w/image.png" 
+                          alt="QR Code" 
+                          className="w-[160px] h-[160px] object-contain" 
+                      />
+                   </div>
+                   
+                   <div className="w-full">
+                       <p className="text-[#D4AF37] font-bold text-[10px] sm:text-[12px] uppercase tracking-[0.2em] mb-2">Redeem Code</p>
+                       <h5 className="font-serif text-[#E8DCC4] text-lg sm:text-xl bg-[#0A0A0A] border border-[#262626] py-3 sm:py-4 rounded-lg tracking-[0.25em] m-0 shadow-inner">SE8X-T4J8</h5>
+                       <p className="text-[#888888] text-[10px] sm:text-[11px] uppercase tracking-widest mt-4 mb-0">From VlinkPay Foundation</p>
+                   </div>
+                   
+                   <button onClick={() => alert('Downloading QR...')} className="mt-2 border border-[#D4AF37] text-[#D4AF37] hover:bg-[#D4AF37] hover:text-black w-full rounded-lg font-bold text-[11px] sm:text-[13px] uppercase tracking-widest py-3.5 hover:scale-[1.02] transition-all duration-300">
+                       Download QR
+                   </button>
+               </div>
+            </div>
+          )}
+
+          {/* Proof View */}
+          {viewMode === 'proof' && (
+            <div className="p-4 sm:p-6 animate-in slide-in-from-bottom-4 duration-500">
+               <div className="bg-[#121212] border border-[#262626] rounded-xl p-6 sm:p-8 shadow-lg flex flex-col gap-6 text-center">
+                   <div className="text-left border-b border-[#262626] pb-4">
+                       <p className="text-[#CCCCCC] text-[13px] sm:text-[15px] mb-1.5">Proof Type: <span className="font-medium text-[#E8DCC4]">Image / PDF</span></p>
+                       <p className="text-[#CCCCCC] text-[13px] sm:text-[15px] m-0">Uploaded on: <span className="font-medium text-[#E8DCC4]">{selectedDist?.date || selectedCard?.redeemedDate}</span></p>
+                   </div>
+                   
+                   <div className="bg-[#0A0A0A] border border-[#262626] rounded-lg flex items-center justify-center overflow-hidden relative h-[350px]">
+                       <img 
+                          src={activeTab === 'card' ? "https://i.ibb.co/PsjSFfgS/image.png" : "https://i.ibb.co/YBYxZcGt/image.png"} 
+                          alt="Proof" 
+                          className="object-contain w-full h-full transition-all duration-700 opacity-90 hover:opacity-100 p-2" 
+                       />
+                       <div className="absolute bottom-0 left-0 w-full p-4 bg-gradient-to-t from-black via-black/80 to-transparent text-left pointer-events-none">
+                          <span className="text-[#D4AF37] font-bold text-[11px] sm:text-[13px] uppercase tracking-widest">Receipt / Proof Image</span>
+                       </div>
+                   </div>
+                   
+                   <button onClick={() => alert('Downloading Proof...')} className="border border-[#D4AF37] text-[#D4AF37] hover:bg-[#D4AF37] hover:text-black w-full rounded-lg font-bold text-[11px] sm:text-[13px] uppercase tracking-widest py-3.5 hover:scale-[1.02] transition-all duration-300 mt-2">
+                       Download Document
+                   </button>
+               </div>
+            </div>
+          )}
+        </main>
+
+        {/* Footer */}
+        <footer className="fixed bottom-0 w-full max-w-[1000px] bg-[#0A0A0A]/95 backdrop-blur-xl border-t border-[#262626] py-4 px-6 flex justify-center items-center gap-6 z-30 pb-safe shadow-[0_-4px_20px_rgba(0,0,0,0.5)]">
+          <div className="flex items-center gap-2.5 text-[#A3A3A3]">
+            <ShieldCheck size={16} strokeWidth={1.5} className="text-[#D4AF37]" />
+            <span className="font-medium uppercase text-[9px] sm:text-[11px] tracking-[0.15em]">Secure Transfer</span>
+          </div>
+          <div className="w-[1px] h-3 bg-[#333333]" />
+          <div className="flex items-center gap-2.5 text-[#A3A3A3]">
+            <BadgeCheck size={16} strokeWidth={1.5} className="text-[#D4AF37]" />
+            <span className="font-medium uppercase text-[9px] sm:text-[11px] tracking-[0.15em]">Verified Charity</span>
+          </div>
+        </footer>
+
+        {/* Success Modal */}
+        {isSuccess && (
+          <div className="fixed inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 z-50 animate-in fade-in duration-500">
+            <div className="bg-[#121212] border border-[#D4AF37]/30 rounded-2xl p-10 flex flex-col items-center text-center w-full max-w-sm shadow-[0_0_50px_rgba(212,175,55,0.15)] animate-in zoom-in-95 duration-500">
+              <div className="w-16 h-16 border border-[#D4AF37] rounded-full flex items-center justify-center mb-8 relative">
+                <div className="absolute inset-2 bg-gradient-to-r from-[#D4AF37] to-[#F3E5AB] opacity-20 rounded-full" />
+                <Check size={28} className="text-[#D4AF37] relative z-10" strokeWidth={2} />
+              </div>
+              
+              <h2 className="font-serif text-transparent bg-clip-text bg-gradient-to-r from-[#D4AF37] via-[#FFF385] to-[#D4AF37] text-2xl sm:text-3xl mb-4 tracking-wide font-bold">
+                {state.flowType === 'voucher' ? 'Thank You!' : 'Gift Ready!'}
+              </h2>
+              
+              <p className="text-[#E8DCC4] text-[13px] sm:text-[15px] leading-relaxed mb-10">
+                {state.flowType === 'voucher' 
+                  ? `Your generous donation of $${formatNumber(numericAmount)} has been processed successfully. Your e-voucher is ready.`
+                  : `You have successfully purchased ${state.quantity} Charity E-Gift Card(s). They are ready to be shared!`
+                }
+              </p>
+
+              <button 
+                onClick={resetFlow} 
+                className="bg-gradient-to-r from-[#D4AF37] via-[#F3E5AB] to-[#D4AF37] text-black rounded-lg font-bold text-[11px] sm:text-[13px] uppercase tracking-widest py-3.5 w-full hover:opacity-90 transition-opacity shadow-[0_0_20px_rgba(212,175,55,0.2)]"
+              >
+                Close & View History
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
